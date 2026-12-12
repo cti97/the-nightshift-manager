@@ -23,22 +23,34 @@ The name is the point: it is a night shift for machines that sleep.
 | VPS | `manager` | yes | The board: SQLite, scheduler, dashboard, approvals |
 | Home laptop (macOS + Ollama) | `executor` | no | Agentic work, local models, shell |
 | Work laptop (Claude) | `executor` | no | Agentic work, cloud models |
-| Raspberry Pi 5 | `steward` | yes | Reflex work, LAN presence, endpoint canary, read-only replica (all M6 — not built yet) |
+| Raspberry Pi 5 | `steward` | yes | Reflex work, LAN presence, endpoint canary, read-only replica (built at M6; no agent has run on a Pi yet) |
 
 Inference is not necessarily local to a node. A cloud Ollama, llama.cpp, or any
 OpenAI-compatible endpoint is a first-class participant with a declared network reach.
 
 ## Status
 
-**M0–M5 are implemented.** The manager, the claim loop, the provider layer, escalation and
-approvals, watches, and threads with budgeted conversations all work end to end. M4 and M5 were
-proved against the real binaries and the evidence is in `docs/superpowers/proofs/`; the earlier
-milestones are covered by their tests.
+**M0–M9 are implemented** (checked against the code and the proofs on 2026-12-12). The manager,
+the claim loop, the provider layer, escalation and approvals, watches, threads with budgeted
+conversations, the steward (reflex executor, `lan:*` capabilities, endpoint canary, read-only
+replica, install units, signed `/dist` channel), agents filing child items, local harnesses as
+nodes, and the operator's board with retention all work end to end. M4–M9 each have a proof under
+`docs/superpowers/proofs/` recording what was run against the real binaries and what was left to
+tests; the earlier milestones are covered by their tests.
 
-M6 — the steward (Pi, `ReflexExecutor`, dynamic `lan:*` capabilities, endpoint canary,
-read-only replica), `nsm agent install`, release signing and the manager's `/dist` channel — is
-not written. `make release` builds the six-target matrix and checksums it, but nothing serves
-those artifacts yet.
+Three limits are real and are not hidden by the paragraph above:
+
+- **M8's MCP shim (`nsm mcp serve`) is not started.** Every harness that can run a command is
+  covered by `--executor command`; a tool-calling harness that would rather claim through tools
+  than run a wrapper has no server yet.
+- **No agent has run on a Raspberry Pi.** The steward paths are covered by tests and by the M6
+  proof on macOS; the Pi is a design target, not a demonstrated host.
+- **The replica's snapshot age lives in response headers, not on the page** — an operator
+  monitoring detail, not a correctness gap.
+
+The factory layer is deliberately **not** in this binary; it lives in a separate repository
+([open-agent-team](https://github.com/cti97/open-agent-team)), whose `oat node` entry point runs
+one board item as a harness through the command executor. §22.5 of the spec records the split.
 
 Every push and pull request runs `make test`, `make race`, `gofmt`, `go vet` and a `go mod tidy`
 diff on **both** `ubuntu-latest` and `macos-latest`, then builds and checksums the six-target
@@ -104,7 +116,18 @@ Credentials are never flags: `NSM_ADMIN_TOKEN` for the admin commands, `NSM_ENRO
 a harness is not a sandbox, so a node using one declares `harness:<name>` and never `sandbox:<profile>`
 (the board refuses both). A harness that needs a human exits **75**, optionally with a line
 `NSM-ESCALATE: action | reason`; one that accounts for itself writes `NSM_USAGE.json`, and one that
-does not is recorded as *unmetered* rather than free.
+does not is recorded as *unmetered* rather than free. When the claim carries a human's answer, the
+harness also gets `NSM_APPROVED_ACTION` (and `NSM_APPROVED_NOTE`) — the action, not a bare boolean,
+because a grant names exactly one. The harness must compare the action it is about to perform; a
+requeue after a lost lease carries no grant, so attempt count is never an approval.
+
+The factory layer is built on this seam, not inside it:
+[open-agent-team](https://github.com/cti97/open-agent-team) runs a six-role team against a GitHub
+issue — contract, parallel worktrees, held-out checks, draft PR — and its `oat node` entry point
+runs one board item as a node through this protocol. The board keeps the row, the lease, the price
+and the audit; the harness keeps the repository knowledge. One owner per item: a harness with its
+own queue must refuse to start when that queue already holds a live claim, or both queues will
+drive the same issue.
 
 `--canary` is the steward duty: every interval it probes each endpoint from this box's network path
 and reports what it cannot reach. Three consecutive failures mark an endpoint `down` (one WAN
@@ -191,7 +214,15 @@ frozen thread's budget.
   [read-only replica](docs/superpowers/designs/2026-11-21-read-only-replica.md).
 - Proofs — what was run against the real binaries, and what it found:
   [M4 watches](docs/superpowers/proofs/2026-11-21-m4-watches-proof.md),
-  [M5 threads](docs/superpowers/proofs/2026-11-21-m5-threads-proof.md).
+  [M5 threads](docs/superpowers/proofs/2026-11-21-m5-threads-proof.md),
+  [M6 steward](docs/superpowers/proofs/2026-11-21-m6-steward-proof.md),
+  [M7 filing](docs/superpowers/proofs/2026-11-21-m7-filing-proof.md),
+  [M8 harnesses](docs/superpowers/proofs/2026-11-22-m8-harnesses-proof.md),
+  [M9 retention and board](docs/superpowers/proofs/2026-11-22-m9-retention-and-board-proof.md),
+  [a real harness: `oat node`](docs/superpowers/proofs/2026-12-12-oat-node-harness-proof.md).
+- Related project — [open-agent-team](https://github.com/cti97/open-agent-team): the factory layer
+  this board is designed to host, in a separate repository. Its run is the harness; the command
+  executor's protocol above is the join.
 
 ## Development
 

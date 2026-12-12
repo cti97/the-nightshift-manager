@@ -71,6 +71,58 @@ func TestTheHarnessSeesItsIdentityAndNothingElse(t *testing.T) {
 	}
 }
 
+// TestTheHarnessSeesTheApprovedAction: a command harness gets the grant as an *action*, not a
+// boolean. A bare "approved" would let an approval for one action authorise another — the thing
+// M3 D3 exists to prevent — and would make a lost-lease retry look like a human decision.
+func TestTheHarnessSeesTheApprovedAction(t *testing.T) {
+	item := commandItem("run-grant", "t", "b")
+	item.Item.ApprovalGranted = &board.ApprovalGrant{
+		Action: "approve_contract",
+		Note:   "the migration is\nrehearsed",
+	}
+	e := &CommandExecutor{RunCmd: `env | grep '^NSM_APPROVED' | sort`, Root: t.TempDir()}
+	res, err := e.Run(context.Background(), item)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(res.Summary, "NSM_APPROVED_ACTION=approve_contract") {
+		t.Fatalf("the harness did not see the action it was granted:\n%s", res.Summary)
+	}
+	if !strings.Contains(res.Summary, "NSM_APPROVED_NOTE=the migration is rehearsed") {
+		t.Fatalf("the harness did not see the operator's note on one line:\n%s", res.Summary)
+	}
+	if strings.Contains(res.Summary, "NSM_APPROVED=") {
+		t.Fatalf("a bare NSM_APPROVED reached the harness; the grant must stay action-scoped:\n%s", res.Summary)
+	}
+}
+
+// TestAHarnessWithoutAGrantSeesNoApproval: a lost-lease requeue carries no grant, so the harness
+// must be able to tell it from a human answer. That is the difference between failing closed and
+// running on attempt count alone.
+func TestAHarnessWithoutAGrantSeesNoApproval(t *testing.T) {
+	e := &CommandExecutor{RunCmd: `env | grep '^NSM_APPROVED' || echo no-approval`, Root: t.TempDir()}
+	res, err := e.Run(context.Background(), commandItem("run-no-grant", "t", "b"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(res.Summary, "no-approval") {
+		t.Fatalf("the harness saw an approval it was not given:\n%s", res.Summary)
+	}
+}
+
+// TestTheBriefDoesNotInventAnApproval: no grant, no approval sentence. The brief stays the item's
+// prose; a harness that wants the grant reads NSM_APPROVED_ACTION, not a document it may persist.
+func TestTheBriefDoesNotInventAnApproval(t *testing.T) {
+	e := &CommandExecutor{RunCmd: `cat "$NSM_BRIEF_FILE"`, Root: t.TempDir()}
+	res, err := e.Run(context.Background(), commandItem("run-brief-no-grant", "t", "b"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if strings.Contains(res.Summary, "Board approval") {
+		t.Fatalf("the brief claimed an approval nobody gave:\n%s", res.Summary)
+	}
+}
+
 // TestANonZeroExitIsAFailedRun: the board must see a failure, not a summary that happens to mention one.
 func TestANonZeroExitIsAFailedRun(t *testing.T) {
 	e := &CommandExecutor{RunCmd: `echo "it broke" >&2; exit 3`, Root: t.TempDir()}

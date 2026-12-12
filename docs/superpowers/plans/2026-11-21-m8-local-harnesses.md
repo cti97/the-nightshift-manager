@@ -69,6 +69,26 @@ it: a ledger that silently counts unknown as zero is worse than no ledger.
   ledger; without them "no tokens" and "nobody counted" are the same zero.
 - **HOME stays the real home.** The first version pointed it at the workspace, which would make every
   real harness fail to find its login — the first thing an operator would hit.
+- **The grant was invisible to a command harness.** `commandEnv` exported the item and the attempt
+  but not `approval_granted`, so a harness could only guess from `NSM_ATTEMPT` whether a human had
+  approved — and a lost lease produces the same attempt. Found by the live oat pairing
+  (2026-12-12). A claim that carries a grant now exports `NSM_APPROVED_ACTION` and
+  `NSM_APPROVED_NOTE`; the harness compares the action, and no grant means it fails closed. A bare
+  `NSM_APPROVED=1` would have been simpler and wrong: a grant for one action would authorise
+  another.
+
+## The reference harness (2026-12-12)
+
+The first program written against this protocol is
+[open-agent-team](https://github.com/cti97/open-agent-team)'s `node` entry point (`oat node`): one
+board item becomes one run of its six-role team (contract, parallel worktrees, held-out checks,
+review, draft PR), and the outcome is exit 0 / 75 / other plus `NSM_USAGE.json`. It also enforces the
+one-owner rule from its own side: if its issue queue already holds a live claim, it refuses to
+start rather than let two queues drive the same issue. The cross-repo run is in
+`docs/superpowers/proofs/2026-12-12-oat-node-harness-proof.md`. That is the shape this milestone
+predicted — the board keeps the row, the lease, the price and the audit; somebody else's program
+keeps the repository knowledge — and it is why the command executor, not a factory in this binary,
+is the seam.
 
 ## Tasks
 
@@ -88,6 +108,13 @@ Acceptance: `TestHarnessIsOneWord`, `TestAnItemNeedingAHarnessIsNotPlacedOnANode
 `NSM_WORKDIR`, `NSM_TITLE`; run the command with `sh -c`; capture stdout+stderr to a bounded log
 (64 KiB tail, same as the probe); map exit 0 → done with the log's tail as the summary, non-zero →
 failed with the exit code and the tail.
+
+When the claim carries an approval grant, the environment also carries `NSM_APPROVED_ACTION` (and
+`NSM_APPROVED_NOTE` when the operator wrote one). It is the action, not a boolean: a grant names
+exactly one, and a harness that treats any grant as permission would let an approval to file an
+item authorise a contract. A lost-lease requeue carries no grant at all, which is how a harness
+fails closed instead of guessing from `NSM_ATTEMPT`. The brief stays the item's brief: the grant is
+metadata, not a change to a document the harness may persist as the issue's description.
 
 The command inherits the agent's environment except the node token: a harness has no business
 reporting its own results, and a leaked token in a subprocess is a leaked credential.

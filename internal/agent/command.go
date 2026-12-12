@@ -60,6 +60,12 @@ const (
 
 // commandEnv is what the harness sees. No token, no endpoint keys: a harness brings its own model
 // credentials, and this process's are none of its business.
+//
+// The approval grant is exported as its *action*, not a bare boolean. A grant names exactly one
+// action (M3 D3), and a harness that treats "any grant" as permission to do its own thing would
+// turn an approval to file an item into an approval to change a contract. It also has to be able
+// to fail closed: a requeue after a lost lease carries no grant, and `NSM_ATTEMPT > 1` cannot tell
+// the two apart.
 func (e *CommandExecutor) commandEnv(item board.ClaimedItem, workdir, briefPath string) []string {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
@@ -75,6 +81,14 @@ func (e *CommandExecutor) commandEnv(item board.ClaimedItem, workdir, briefPath 
 		"NSM_WORKDIR=" + workdir,
 		"NSM_BRIEF_FILE=" + briefPath,
 		"NSM_ATTEMPT=" + fmt.Sprint(item.Item.Attempt),
+	}
+	if g := item.Item.ApprovalGranted; g != nil {
+		env = append(env, "NSM_APPROVED_ACTION="+g.Action)
+		// One line, because an environment variable is a line: a note with newlines becomes a
+		// value a shell harness can still read, but a harness that logs it gets a ragged record.
+		if note := strings.Join(strings.Fields(g.Note), " "); note != "" {
+			env = append(env, "NSM_APPROVED_NOTE="+note)
+		}
 	}
 	if lang := os.Getenv("LANG"); lang != "" {
 		env = append(env, "LANG="+lang)
@@ -114,7 +128,9 @@ func (e *CommandExecutor) Run(ctx context.Context, item board.ClaimedItem) (Resu
 
 	briefPath := filepath.Join(workdir, "BRIEF.md")
 	// The brief is a file, not an argument: a brief may be megabytes (maxBriefBytes is 64 KiB) and
-	// anything on a command line lands in the process table where `ps` can read it.
+	// anything on a command line lands in the process table where `ps` can read it. It stays the
+	// item's brief; the grant is environment metadata, not a change to the document a harness may
+	// persist as the issue's description.
 	brief := "# " + item.Item.Title + "\n\n" + item.Brief + "\n"
 	if err := os.WriteFile(briefPath, []byte(brief), 0o600); err != nil {
 		return Result{}, fmt.Errorf("agent: write the brief: %w", err)

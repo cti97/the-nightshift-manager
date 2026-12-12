@@ -738,6 +738,7 @@ behind the reverse proxy's auth.
 | Escalation request never reaches the board | The run stays live until its lease expires; the reaper requeues it like any lost run — no item is stranded parked or running |
 | Approval granted | Item requeued carrying `approval_granted {action, note, decided_at}`; the next claim consumes the grant; the run that asked is not retried and the attempt stays spent |
 | Approval granted for a different action | The grant is a refusal, not a permission: the run escalates again with both actions named in the reason |
+| Approval grant reaches a command harness | The claim exports `NSM_APPROVED_ACTION` and `NSM_APPROVED_NOTE`; the harness must match the action it is about to perform, not merely see that a grant exists. A lost-lease requeue carries no grant, so attempt count is never an approval |
 | Approval denied | Item `cancelled` with `blocked_reason` naming the decider and their note — not `failed`: nothing went wrong |
 | Second decision on the same item | `409`; the first decision stands, and exactly one decision event exists |
 | Parked item whose request is missing or corrupt | Listed and explained as waiting, with deny as the way out; approve is refused because it cannot name the action it would allow |
@@ -977,7 +978,7 @@ that has to run unattended.
   hand? Discovery is convenient and conflicts with declaring `features` per model — the likely
   compromise is discovery creates rows with provider defaults and a human overrides `features`.
 
-## 22. Roadmap: the factory layer (not planned)
+## 22. Roadmap: the factory layer (not planned here)
 
 An external review (2026-11-21, against `124baf1`) argued that this board should become the
 board of an **AI software factory**: a fleet that takes a repository at a base ref, produces a
@@ -1069,3 +1070,37 @@ each changes what the product is:
 2. **Is D6 negotiable?** If "one agent loop" is absolute, the factory belongs in a separate
    repository that talks to this board over its API. If an execution adapter is acceptable,
    the factory can live here. Either answer is defensible; guessing is not.
+
+### 22.5 The factory layer, taken to another repository (2026-12-12)
+
+The second question above has an answer for the current work: **the factory is a separate
+repository that talks to this board.** [open-agent-team](https://github.com/cti97/open-agent-team)
+implements the loop the review described — one issue, an approved contract with owned files,
+parallel worktrees, integration, held-out checks, a review bound to the commit, a draft PR — and
+its `oat node` entry point runs one board item as a node through `--executor command`. D17 stays
+intact: the board still has exactly one agent loop; the factory's loop is a program somebody else
+runs in the run directory, and the board never learns what a contract is.
+
+The split is the point:
+
+| The board owns | The harness owns |
+|---|---|
+| the item, its row, its lease and its attempt count | the issue, the contract and the repository |
+| placement from declared capabilities (`harness:<name>`) | its model endpoint and credentials |
+| approvals, spend, audit, the operator's view | worktrees, checks, review, the draft PR |
+
+Consequences for this repository's roadmap: the list in 22.2 stays out of scope, because it
+describes the factory rather than the board. Future work here is harness-facing — keeping the
+command protocol stable, and the MCP shim for a harness that would rather claim through tools than
+run a wrapper — not a second implementation of contracts, verification or publishing.
+
+One rule crosses the seam: **one owner per item.** A harness that has its own queue must not let
+both queues claim the same issue. The harness runs for an item the board already owns; a live claim
+in the harness's own queue is a refusal, not a merge, because two queues that both believe they
+own an issue are how the same work gets done twice, or not at all.
+
+The first cross-repo run (2026-12-12) is recorded in
+`docs/superpowers/proofs/2026-12-12-oat-node-harness-proof.md`: a real manager placed an item on a
+`harness:oat` node, `oat node` ran its demo team to a verified candidate and a review verdict, the
+item settled `done`, and the ledger recorded the run as unmetered rather than free. The seam held
+because neither side learned the other's vocabulary.
