@@ -40,9 +40,9 @@ tests; the earlier milestones are covered by their tests.
 
 Three limits are real and are not hidden by the paragraph above:
 
-- **M8's MCP shim (`nsm mcp serve`) is not started.** Every harness that can run a command is
-  covered by `--executor command`; a tool-calling harness that would rather claim through tools
-  than run a wrapper has no server yet.
+- **The MCP shim is stdio only.** `nsm mcp serve` speaks the tools capability over JSON-RPC 2.0
+  on stdin/stdout; there is no HTTP transport, and no resources, prompts or sampling. A harness
+  that needs any of those is not covered yet.
 - **No agent has run on a Raspberry Pi.** The steward paths are covered by tests and by the M6
   proof on macOS; the Pi is a design target, not a demonstrated host.
 - **The replica's snapshot age lives in response headers, not on the page** — an operator
@@ -98,6 +98,8 @@ nsm agent install   --node --provides --reach --sandbox-root [--executor …] [-
 nsm dist keygen     --out nsm.key            # ed25519 signing key, 0600, refuses to overwrite
 nsm dist sign       --key nsm.key --dir dist # writes dist/SHA256SUMS.sig
 nsm dist verify     --pub KEY --dir dist
+nsm mcp serve       --node ID --harness NAME --reach CLASS[,CLASS] [--provides LIST]
+                    [--board URL] [--slots N] [--author NAME] [--heartbeat 15s]
 nsm item tree <id>                          # the item and everything agents filed under it
 nsm approvals       [--board]                       # the queue, for a terminal
 nsm approve <item>  [--note "…"] [--board]
@@ -128,6 +130,12 @@ runs one board item as a node through this protocol. The board keeps the row, th
 and the audit; the harness keeps the repository knowledge. One owner per item: a harness with its
 own queue must refuse to start when that queue already holds a live claim, or both queues will
 drive the same issue.
+
+`nsm mcp serve` is the other harness path: a Model Context Protocol server on stdio. It heartbeats
+as a node, declares `harness:<name>`, and exposes exactly five tools — `board_claim`, `board_start`,
+`board_report`, `board_escalate`, `board_thread`. The node token stays in the server; the model sees
+tool results and never an admin route. A report that does not name its token source is recorded as
+`unknown`, not free.
 
 `--canary` is the steward duty: every interval it probes each endpoint from this box's network path
 and reports what it cannot reach. Three consecutive failures mark an endpoint `down` (one WAN
@@ -206,8 +214,7 @@ frozen thread's budget.
   [M6](docs/superpowers/plans/2026-11-21-m6-steward.md) (done),
   [M7](docs/superpowers/plans/2026-11-21-m7-agents-file-work.md) (done through T5: filing, limits,
   approvals, the tool, the tree page and `nsm item tree`),
-  [M8](docs/superpowers/plans/2026-11-21-m8-local-harnesses.md) (T1–T3 and T5 done; the MCP shim
-  T4 is not started),
+  [M8](docs/superpowers/plans/2026-11-21-m8-local-harnesses.md) (done, including the T4 MCP shim),
   [M9](docs/superpowers/plans/2026-11-22-m9-operator-board.md) (done: retention and the board page).
 - Plans — the milestone-by-milestone build, each with its acceptance tests.
 - Design memos — proposals that are not scheduled:
@@ -219,7 +226,8 @@ frozen thread's budget.
   [M7 filing](docs/superpowers/proofs/2026-11-21-m7-filing-proof.md),
   [M8 harnesses](docs/superpowers/proofs/2026-11-22-m8-harnesses-proof.md),
   [M9 retention and board](docs/superpowers/proofs/2026-11-22-m9-retention-and-board-proof.md),
-  [a real harness: `oat node`](docs/superpowers/proofs/2026-12-12-oat-node-harness-proof.md).
+  [a real harness: `oat node`](docs/superpowers/proofs/2026-12-12-oat-node-harness-proof.md),
+  [the MCP shim](docs/superpowers/proofs/2026-12-12-mcp-shim-proof.md).
 - Related project — [open-agent-team](https://github.com/cti97/open-agent-team): the factory layer
   this board is designed to host, in a separate repository. Its run is the harness; the command
   executor's protocol above is the join.

@@ -781,8 +781,10 @@ Cheap because the model is stubbed. The six that matter:
 - **M8** — local harnesses: any existing harness (Claude Code, Codex CLI, a script) is a node through
   `--executor command`. A harness declares `harness:<name>` and never `sandbox:<profile>` — the two
   are refused together at the board — and a run nobody counted settles as `unknown`, never zero.
-  **Done** except the MCP shim (T4), which is not started and is not needed by any harness that can
-  run a command.
+  **Done**, including the MCP shim: `nsm mcp serve` is a stdio JSON-RPC server that heartbeats as a
+  node and exposes `board_claim`, `board_start`, `board_report`, `board_escalate` and `board_thread`
+  as tools, with no admin route and the node token held by the server. It speaks the tools
+  capability only; there is no HTTP transport, resources, prompts or sampling.
 - **M9** — the operator's board: retention for `events` (90 days by default, 24h floor, runs and items
   never pruned) and `GET /admin`, a page showing every item by status with a way into each one.
   **Done**.
@@ -1091,8 +1093,9 @@ The split is the point:
 
 Consequences for this repository's roadmap: the list in 22.2 stays out of scope, because it
 describes the factory rather than the board. Future work here is harness-facing — keeping the
-command protocol stable, and the MCP shim for a harness that would rather claim through tools than
-run a wrapper — not a second implementation of contracts, verification or publishing.
+command protocol stable, and the MCP shim's tool surface in step with the board's node routes — not
+a second implementation of contracts, verification or publishing. The MCP shim is built
+(`nsm mcp serve`, M8 T4); a second transport is not.
 
 One rule crosses the seam: **one owner per item.** A harness that has its own queue must not let
 both queues claim the same issue. The harness runs for an item the board already owns; a live claim

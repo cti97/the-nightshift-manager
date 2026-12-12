@@ -59,6 +59,8 @@ func run(args []string, out, errOut io.Writer) int {
 		return replicaCommand(args[1:], out, errOut)
 	case "dist":
 		return distCommand(args[1:], out, errOut)
+	case "mcp":
+		return mcpCommand(args[1:], out, errOut)
 	case "agent":
 		if len(args) < 2 {
 			usage(errOut)
@@ -94,8 +96,9 @@ func run(args []string, out, errOut io.Writer) int {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: nsm <version|manager|agent|replica|dist|item|node|approvals|approve|deny|watch> [args]")
+	fmt.Fprintln(w, "usage: nsm <version|manager|agent|replica|dist|item|node|approvals|approve|deny|watch|mcp> [args]")
 	fmt.Fprintln(w, "       nsm agent <run|install> [args]")
+	fmt.Fprintln(w, "       nsm mcp serve --node ID --harness NAME --reach CLASS[,CLASS] [args]")
 }
 
 // managerTokens reads both credentials from the environment, for the same

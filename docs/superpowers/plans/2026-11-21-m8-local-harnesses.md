@@ -145,7 +145,7 @@ output or in the escalation reason.
 Acceptance as built: `TestExitSeventyFiveAsksForAHuman`, `TestAnUnnamedEscalationStillAsks`,
 `TestAnEscalatingHarnessIsStillUnmetered`.
 
-### T4 — the MCP shim — NOT STARTED
+### T4 — the MCP shim — done
 
 For a tool-calling harness, the natural integration is not a wrapper command but tools:
 `nsm mcp serve` speaks MCP over stdio (JSON-RPC 2.0, stdlib only) and exposes `board_claim`,
@@ -156,8 +156,52 @@ This is the largest task in M8 and the most optional: T2 already covers every ha
 command. It earns its place because a harness that *chooses* when to claim is a better citizen on an
 interactive machine than one told to run a command.
 
+**Decisions settled before the code:**
+
+- **D-MCP1 — the server is the node.** It heartbeats on its own clock, declares `harness:<name>` and
+  never `sandbox:<profile>`, and calls the board with `NSM_NODE_TOKEN`. The model never sees the
+  token, and no new board route exists.
+- **D-MCP2 — a thin wrapper over `agent.Client`.** Every tool is one existing node call
+  (`Claim`/`Start`/`Report`/`Escalate`/`PostMessage`); the shim adds no board semantics. A claim
+  through MCP is the same claim.
+- **D-MCP3 — token accounting defaults to `unknown`.** A model is not a meter: if the caller does
+  not say `token_source`, the report says `unknown`, never `reported, 0` (M8 Rule 2).
+- **D-MCP4 — tool errors vs protocol errors.** A board refusal (4xx/5xx or an unreachable board) is
+  a tool result with `isError: true` and the board's words; malformed JSON-RPC, an unknown method or
+  an unknown tool is a JSON-RPC error. The harness can branch on the difference.
+- **D-MCP5 — exactly five tools, no admin.** The tool list is closed; `tools/call` for anything
+  else is `-32602`. No admin route is reachable with a node token anyway; the closed list keeps it
+  obvious.
+- **D-MCP6 — stdio is the transport, and stdout is only JSON.** One JSON object per line, a 1 MiB
+  line cap, diagnostics on stderr.
+- **D-MCP7 — protocol negotiation.** Accept the client's MCP version when it is one this binary
+  knows (`2024-11-05`, `2025-03-26`, `2025-06-18`) and answer with this binary's newest otherwise.
+
+Files: `internal/mcp/{server.go,server_test.go}`, `cmd/nsm/mcp.go`, and a `PostMessage` method on
+`agent.Client`.
+
 Acceptance: `TestMCPHandshakeAndToolList`, `TestAClaimThroughMCPIsTheSameClaim`,
-`TestMCPReportsATerminalRefusalAsAToolError`, `TestMCPServesNoAdminTools`.
+`TestMCPReportsATerminalRefusalAsAToolError`, `TestMCPServesNoAdminTools`,
+`TestMCPDefaultsUnknownTokens`, `TestMCPHeartbeatsTheHarnessCapability`.
+
+**As built (2026-12-12).** The shim is `internal/mcp`, the CLI is `cmd/nsm/mcp.go`, and the only
+new client method is `agent.Client.PostMessage`; no board route was added. The decisions held, with
+four things worth recording:
+
+- **The server had to become a node with its own heartbeat.** A harness that only answers tool
+  calls never tells the board it is online. The first beat is synchronous, the ticker follows, and
+  `provides_live` is built once from `--provides` plus `harness:<name>` — never a sandbox profile.
+- **Claim slots are bounded by the server.** A model asking for two items on a one-slot server is
+  refused before the board sees a request; the board's node concurrency remains the real cap.
+- **A model is not a meter.** `token_source` defaults to `unknown` on both report and escalate; a
+  test pins the default. Passing `reported` with numbers is the caller's claim, not the shim's.
+- **A refusal is a tool error, not a protocol error.** A 409 is `isError:true` carrying the board's
+  `stale_lease`; an unknown tool is `-32602`. The 1 MiB line cap refuses rather than truncating.
+
+Additional tests: `TestMCPEscalateCarriesTheQuestion`, `TestMCPThreadPostsAsTheConfiguredAuthor`,
+`TestMCPClaimSlotsAreBounded`, `TestMCPNegotiatesAKnownProtocol`, `TestMCPRefusesAnOversizedLine`,
+`TestMCPRejectsAMalformedRequest`. The wiring proof is
+`docs/superpowers/proofs/2026-12-12-mcp-shim-proof.md`.
 
 ### T5 — proof — done
 

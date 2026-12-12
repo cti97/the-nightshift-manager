@@ -222,6 +222,16 @@ func (c *Client) FileItem(ctx context.Context, runID string, req board.FileItemR
 	return out, err
 }
 
+// PostMessage is the node's turn on a thread (M5). The author is the caller's name, not the node's:
+// a node may post for itself or for a role it is running, and the board's alternation rule is
+// about the name the reader sees. The path escapes the id so a malformed thread id cannot become a
+// different endpoint.
+func (c *Client) PostMessage(ctx context.Context, threadID string, req board.PostMessageRequest) (board.PostMessageResult, error) {
+	var out board.PostMessageResult
+	err := c.post(ctx, "/threads/"+url.PathEscape(threadID)+"/messages", req, &out)
+	return out, err
+}
+
 // Enroll registers this node with the board and returns the node id and the
 // token it must use from then on. It is the one call a node makes before it has
 // a node token, so it carries the enrollment credential instead — a secret the
